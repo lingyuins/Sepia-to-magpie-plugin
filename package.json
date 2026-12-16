@@ -1,0 +1,12 @@
+{
+  "name": "sepia-local-gateway-plugin",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Sepia WASM plugin local-gateway: connect local Magpie nodes as Sepia providers.",
+  "type": "module",
+  "scripts": {
+    "build": "cargo build --target wasm32-unknown-unknown --release && node package.mjs",
+    "package": "node package.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>本地网关</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f5;
+    --card: #ffffff;
+    --text: #1c2320;
+    --muted: #5f6b64;
+    --border: #d5dbd5;
+    --field: #ffffff;
+    --accent: #2f6f55;
+    --accent-ink: #ffffff;
+    --accent-soft: #e8f2ec;
+    --danger: #b23b32;
+    --danger-soft: #fbeceb;
+    --ok: #218358;
+    --offline: #8b948e;
+    --warn-bg: #fff7e0;
+    --warn-border: #e6c86e;
+    --warn-text: #624b00;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111512;
+      --card: #1a201c;
+      --text: #e7eee9;
+      --muted: #9aa69f;
+      --border: #313c35;
+      --field: #121713;
+      --accent: #57b78b;
+      --accent-ink: #0c1812;
+      --accent-soft: #1d2c24;
+      --danger: #ee7a70;
+      --danger-soft: #35201e;
+      --ok: #5cc996;
+      --offline: #77837c;
+      --warn-bg: #2a2412;
+      --warn-border: #6d5a20;
+      --warn-text: #f0d98b;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    padding: 16px;
+  }
+  .page { max-width: 1040px; margin: 0 auto; overflow-wrap: anywhere; }
+  summary { cursor: pointer; font-weight: 600; }
+  details[open] summary { margin-bottom: 10px; }
+  .nodes { grid-template-columns: repeat(auto-fit, minmax(min(370px, 100%), 1fr)); }
+  .node, .stack, .stack > *, .rename, .rename input { min-width: 0; }
+  .row > h2 { margin: 0; }
+  .card > .between { margin-bottom: 10px; }
+  .card .node-actions { row-gap: 6px; }
+  button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  p { margin: 0; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .notice {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 9px 12px;
+    margin-bottom: 12px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .notice.info { background: var(--accent-soft); border-color: transparent; }
+  .notice.ok { background: var(--accent-soft); border-color: transparent; color: var(--text); }
+  .notice.error { background: var(--danger-soft); border-color: transparent; color: var(--danger); }
+  .notice.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .between { justify-content: space-between; }
+  .stack { display: grid; gap: 8px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input[type="text"], textarea {
+    width: 100%;
+    font: 13px/1.45 ui-monospace, "Cascadia Code", Consolas, monospace;
+    color: var(--text);
+    background: var(--field);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    min-height: 36px;
+  }
+  input[type="text"]::placeholder { color: var(--muted); opacity: .8; }
+  textarea { resize: vertical; min-height: 64px; overflow-wrap: anywhere; }
+  button {
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.2;
+    min-height: 36px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--field);
+    color: var(--text);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button.danger { color: var(--danger); }
+  button.confirm { background: var(--danger); border-color: var(--danger); color: #fff; }
+  button.small { min-height: 30px; padding: 5px 9px; font-size: 12px; }
+  .field-row { display: flex; gap: 8px; align-items: stretch; }
+  .field-row > :first-child { flex: 1; min-width: 0; }
+  .field-row > button { flex: none; }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .wrap { overflow-wrap: anywhere; word-break: break-all; }
+  .nodes { display: grid; gap: 10px; }
+  .node {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 11px 12px;
+    background: var(--card);
+  }
+  .node-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .node-name { font-weight: 600; overflow-wrap: anywhere; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--offline); flex: none; }
+  .pill.online { color: var(--ok); border-color: currentColor; }
+  .pill.online .dot { background: var(--ok); }
+  .node-id { margin-top: 7px; }
+  .node-meta {
+    display: flex;
+    gap: 4px 14px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .node-actions { margin-top: 9px; }
+  .rename { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .rename input { flex: 1; min-width: 160px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
+  .steps { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
+  .steps li { margin: 2px 0; }
+  code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; }
+  .token-panel { border-color: var(--warn-border); background: var(--warn-bg); color: var(--warn-text); }
+  .token-panel h2 { color: inherit; }
+  .token-panel .muted { color: inherit; }
+  .token-panel { scroll-margin-top: 56px; }
+  .token-panel textarea, .token-panel input { background: var(--card); color: var(--text); border-color: var(--warn-border); }
+  .token-panel button { color: var(--text); }
+  .token-panel button.primary { color: var(--accent-ink); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  @media (max-width: 520px) {
+    body { padding: 10px; }
+    .card { padding: 12px; }
+    .field-row { flex-direction: column; }
+    .field-row > button { width: 100%; }
+    .node-actions button { flex: 1 1 calc(50% - 8px); }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div id="notice" class="notice info" role="status" aria-live="polite">正在连接插件宿主…</div>
+
+  <section class="card" aria-labelledby="connectTitle">
+    <div class="row between">
+      <h2 id="connectTitle">云端连接地址</h2>
+      <span class="pill" id="protocolPill">子协议 sepia-session-v1</span>
+    </div>
+    <label class="sr-only" for="connectUrl">本机 Magpie 连接插件填写的 WebSocket 地址</label>
+    <div class="field-row">
+      <input id="connectUrl" type="text" readonly placeholder="等待宿主提供 origin…" />
+      <button id="copyUrl" type="button" class="small">复制地址</button>
+    </div>
+    <p class="hint" id="connectHint">路径：/plugins/local-gateway/connect · 子协议：sepia-session-v1</p>
+  </section>
+
+  <details class="card">
+    <summary>如何连接 Magpie 并绑定供应商</summary>
+    <ol class="steps">
+      <li>在下方创建节点，将连接地址和节点令牌填入本机 Magpie 的 Sepia 连接器。</li>
+      <li>选择允许共享的模型，请求连接并重启 Magpie。等节点显示在线后，在 Sepia 添加供应商。</li>
+      <li>连接方式选择 <code>Local Gateway</code>，保留地址 <code>plugin://local-gateway</code>，<strong>API Key 填节点 ID</strong>。</li>
+      <li>上游协议可选 OpenAI Chat、Responses 或 Anthropic。获取模型后保存，执行推理测试并添加路由。</li>
+    </ol>
+    <p class="hint">反向代理部署在子路径时，请在插件配置的 <code>url_prefix</code> 中填入路径，例如 <code>/sepia</code>。</p>
+  </details>
+
+  <section class="card" aria-labelledby="addTitle">
+    <h2 id="addTitle">添加节点</h2>
+    <div class="stack">
+      <div>
+        <label for="nodeName">节点名称</label>
+        <input id="nodeName" type="text" maxlength="80" placeholder="例如：家里的 Windows Magpie" autocomplete="off" />
+      </div>
+      <div>
+        <button id="createBtn" type="button" class="primary">创建并生成令牌</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tokenPanel" class="card token-panel" hidden aria-labelledby="tokenTitle">
+    <h2 id="tokenTitle">节点令牌（仅显示一次）</h2>
+    <p class="muted" id="tokenFor"></p>
+    <div class="stack" style="margin-top:8px">
+      <label for="tokenValue">复制到本机连接器的「节点令牌」</label>
+      <textarea id="tokenValue" class="mono" readonly rows="2" spellcheck="false" autocomplete="off"></textarea>
+      <div class="row">
+        <button id="copyToken" type="button" class="primary small">复制令牌</button>
+        <button id="copyBinding" type="button" class="small">复制绑定说明</button>
+        <button id="hideToken" type="button" class="small">我已保存，隐藏令牌</button>
+      </div>
+      <p class="hint">关闭后无法找回令牌。遗失时可轮换令牌，旧连接将断开。绑定说明不含令牌。</p>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="listTitle">
+    <div class="row between">
+      <h2 id="listTitle">节点列表</h2>
+      <div class="row">
+        <span class="muted" id="nodeCount"></span>
+        <span class="muted" id="updatedAt" aria-live="off"></span>
+        <button id="refreshBtn" type="button" class="small">刷新</button>
+      </div>
+    </div>
+    <div id="nodes" class="nodes"></div>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict'
+
+  var state = {
+    nodes: [],
+    origin: '',
+    url_prefix: '',
+    connect_path: '/plugins/local-gateway/connect',
+    connect_url: '',
+    protocol: 'sepia-session-v1',
+    editing: null,
+    confirm: null,
+    confirmTimer: null,
+    token: null,
+    busy: false,
+    refreshing: false,
+    notice: null,
+    noticeTimer: null
+  }
+
+  var byId = function (id) { return document.getElementById(id) }
+
+  function elem(tag, className, text) {
+    var node = document.createElement(tag)
+    if (className) node.className = className
+    if (text !== undefined && text !== null) node.textContent = String(text)
+    return node
+  }
+
+  function button(label, className, onClick) {
+    var btn = elem('button', className, label)
+    btn.type = 'button'
+    btn.addEventListener('click', onClick)
+    return btn
+  }
+
+  function errorText(reason) {
+    if (!reason) return '未知错误'
+    if (typeof reason === 'string') return reason
+    return reason.message || String(reason)
+  }
+
+  function setNotice(text, kind, source) {
+    var box = byId('notice')
+    if (state.noticeTimer) {
+      clearTimeout(state.noticeTimer)
+      state.noticeTimer = null
+    }
+    if (!text) {
+      box.hidden = true
+      box.textContent = ''
+      box.className = 'notice info'
+      state.notice = null
+      return
+    }
+    box.hidden = false
+    box.textContent = text
+    box.className = 'notice ' + (kind || 'info')
+    state.notice = { text: text, kind: kind || 'info', source: source || 'action' }
+    if (kind === 'ok' || kind === 'info') {
+      state.noticeTimer = setTimeout(function () {
+        if (state.notice && state.notice.text === text) setNotice('')
+      }, 6000)
+    }
+  }
+
+  function bridgeCall(path, body) {
+    if (!window.sepia || typeof window.sepia.call !== 'function') {
+      return Promise.reject(new Error('插件桥接不可用，请在 Sepia 插件页面中打开本界面。'))
+    }
+    return window.sepia.call(path, body || {}).then(function (result) {
+      if (result && result.error) throw new Error(String(result.error))
+      return result || {}
+    })
+  }
+
+  function copyText(text, describe) {
+    if (!text) {
+      setNotice('没有可复制的内容。', 'error')
+      return
+    }
+    function fallback() {
+      var area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.top = '-1000px'
+      area.style.opacity = '0'
+      area.style.pointerEvents = 'none'
+      document.body.appendChild(area)
+      area.focus()
+      area.select()
+      var ok = false
+      try { ok = document.execCommand('copy') } catch (e) { ok = false }
+      document.body.removeChild(area)
+      if (ok) {
+        setNotice('已复制' + (describe ? describe : '内容') + '。', 'ok')
+      } else {
+        setNotice('浏览器阻止了自动复制，请手动选中内容后复制。', 'error')
+      }
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(function () {
+        setNotice('已复制' + (describe ? describe : '内容') + '。', 'ok')
+      }).catch(fallback)
+    } else {
+      fallback()
+    }
+  }
+
+  function updateConnectionView() {
+    var input = byId('connectUrl')
+    input.value = state.connect_url || ''
+    input.placeholder = state.connect_url ? '' : '等待宿主提供 origin…'
+    byId('copyUrl').disabled = !state.connect_url
+    var protocol = state.protocol || 'sepia-session-v1'
+    byId('protocolPill').textContent = '子协议 ' + protocol
+    byId('connectHint').textContent = state.connect_url.startsWith('ws://')
+      ? '当前为 HTTP 调试地址。正式接入请通过 HTTPS 访问 Sepia，并使用 wss:// 地址。'
+      : '将地址和节点令牌填入本机连接器，Magpie 密钥仅保存在本机。'
+  }
+
+  function randomNodeId() {
+    if (!window.crypto || typeof window.crypto.getRandomValues !== 'function') {
+      throw new Error('浏览器不支持 crypto.getRandomValues，无法生成节点 ID。')
+    }
+    var bytes = new Uint8Array(16)
+    window.crypto.getRandomValues(bytes)
+    var out = ''
+    for (var i = 0; i < bytes.length; i += 1) {
+      out += bytes[i].toString(16).padStart(2, '0')
+    }
+    return out
+  }
+
+  function updateNodeCount() {
+    byId('nodeCount').textContent = '节点 ' + state.nodes.length + ' / 64'
+  }
+
+  function updateControls() {
+    byId('createBtn').disabled = state.busy || state.nodes.length >= 64
+    byId('nodeName').disabled = state.busy || state.nodes.length >= 64
+    byId('refreshBtn').disabled = state.busy
+    byId('copyUrl').disabled = !state.connect_url
+    if (state.token) {
+      byId('copyToken').disabled = state.busy
+      byId('copyBinding').disabled = state.busy
+    }
+    updateNodeCount()
+  }
+
+  function bindingText(node) {
+    var lines = []
+    lines.push('Sepia 本地网关节点绑定说明')
+    lines.push('节点名称：' + (node.name || node.id))
+    lines.push('节点 ID（供应商 API Key）：' + node.id)
+    lines.push('云端连接地址：' + (state.connect_url || ('<云端 origin>' + (state.connect_path || '/plugins/local-gateway/connect'))))
+    lines.push('WebSocket 子协议：' + (state.protocol || 'sepia-session-v1'))
+    lines.push('本机 Magpie：安装并启用连接插件，填写上面的连接地址和节点令牌。')
+    lines.push('Sepia 供应商：供应商选择 local-gateway 插件（plugin://local-gateway）；API Key 填节点 ID；接口格式支持 openai、openai-responses、anthropic。')
+    return lines.join('\n')
+  }
+
+  function hideToken() {
+    state.token = null
+    byId('tokenValue').value = ''
+    byId('tokenFor').textContent = ''
+    byId('tokenPanel').hidden = true
+  }
+
+  function showToken(token, node) {
+    state.token = { id: node.id, name: node.name, token: token }
+    byId('tokenFor').textContent = '节点：' + node.name + ' · ' + node.id
+    byId('tokenValue').value = token
+    byId('tokenPanel').hidden = false
+    updateControls()
+    setNotice('已生成一次性节点令牌，请立即保存。', 'ok')
+    try { byId('tokenPanel').scrollIntoView({ block: 'nearest' }) } catch (e) {}
+  }
+
+  function clearConfirm() {
+    if (state.confirmTimer) {
+      clearTimeout(state.confirmTimer)
+      state.confirmTimer = null
+    }
+    state.confirm = null
+  }
+
+  function consumeConfirm(key) {
+    if (state.confirm === key) {
+      clearConfirm()
+      return true
+    }
+    clearConfirm()
+    state.confirm = key
+    state.confirmTimer = setTimeout(function () {
+      state.confirm = null
+      state.confirmTimer = null
+      renderNodes()
+    }, 4000)
+    renderNodes()
+    return false
+  }
+
+  function startRename(node) {
+    clearConfirm()
+    state.editing = { id: node.id, value: node.name }
+    renderNodes()
+    var input = document.querySelector('[data-rename-input]')
+    if (input) {
+      input.focus()
+      try { input.setSelectionRange(input.value.length, input.value.length) } catch (e) {}
+    }
+  }
+
+  function cancelRename() {
+    state.editing = null
+    renderNodes()
+  }
+
+  function commitRename() {
+    if (!state.editing || state.busy) return
+    var editing = state.editing
+    var name = editing.value.trim()
+    if (!name) {
+      setNotice('节点名称不能为空。', 'error')
+      return
+    }
+    state.busy = true
+    updateControls()
+    renderNodes()
+    bridgeCall('rename', { id: editing.id, name: name }).then(function () {
+      state.editing = null
+      setNotice('节点已重命名。', 'ok')
+      return refreshList({ silent: true })
+    }).catch(function (error) {
+      setNotice('重命名失败：' + errorText(error), 'error')
+    }).finally(function () {
+      state.busy = false
+      updateControls()
+      renderNodes()
+    })
+  }
+
+  function runAction(node, fn) {
+    if (state.busy) return
+    state.busy = true
+    updateControls()
+    renderNodes()
+    fn().catch(function (error) {
+      setNotice(errorText(error), 'error')
+    }).finally(function () {
+      state.busy = false
+      updateControls()
+      renderNodes()
+    })
+  }
+
+  function rotateNode(node) {
+    if (!consumeConfirm('rotate:' + node.id)) return
+    runAction(node, function () {
+      return bridgeCall('rotate', { id: node.id }).then(function (result) {
+        if (!result.token) throw new Error('云端未返回节点令牌。')
+        showToken(String(result.token), node)
+        return refreshList({ silent: true })
+      }).catch(function (error) {
+        setNotice('轮换令牌失败：' + errorText(error), 'error')
+      })
+    })
+  }
+
+  function deleteNode(node) {
+    if (!consumeConfirm('delete:' + node.id)) return
+    runAction(node, function () {
+      return bridgeCall('delete', { id: node.id }).then(function () {
+        if (state.editing && state.editing.id === node.id) state.editing = null
+        if (state.token && state.token.id === node.id) hideToken()
+        setNotice('节点已删除。', 'ok')
+        return refreshList({ silent: true })
+      }).catch(function (error) {
+        setNotice('删除失败：' + errorText(error), 'error')
+      })
+    })
+  }
+
+  function addStatusPill(online) {
+    var pill = elem('span', 'pill' + (online ? ' online' : ''))
+    pill.appendChild(elem('span', 'dot'))
+    pill.appendChild(document.createTextNode(online ? '在线' : '离线'))
+    return pill
+  }
+
+  function formatConnectedAt(value) {
+    if (!value) return '—'
+    var date = new Date(value)
+    if (isNaN(date.getTime())) return String(value)
+    try {
+      return date.toLocaleString('zh-CN', { hour12: false })
+    } catch (e) {
+      return String(value)
+    }
+  }
+
+  function formatLatency(value) {
+    if (value === null || value === undefined || value === '') return '—'
+    return String(value) + ' ms'
+  }
+
+  function renderNodes() {
+    var host = byId('nodes')
+    host.textContent = ''
+
+    if (!state.nodes.length) {
+      var empty = elem('p', 'empty', '还没有节点。在上方填写名称并点击“创建并生成令牌”。')
+      host.appendChild(empty)
+      return
+    }
+
+    for (var i = 0; i < state.nodes.length; i += 1) {
+      ;(function (node) {
+        var card = elem('article', 'node')
+        var head = elem('div', 'node-head')
+
+        if (state.editing && state.editing.id === node.id) {
+          var input = elem('input', 'rename-input')
+          input.type = 'text'
+          input.maxLength = 80
+          input.setAttribute('data-rename-input', '')
+          input.setAttribute('aria-label', '节点名称')
+          input.value = state.editing.value
+          input.disabled = state.busy
+          input.addEventListener('input', function () {
+            if (state.editing && state.editing.id === node.id) state.editing.value = input.value
+          })
+          input.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              commitRename()
+            } else if (event.key === 'Escape') {
+              event.preventDefault()
+              cancelRename()
+            }
+          })
+          var renameRow = elem('div', 'rename')
+          renameRow.appendChild(input)
+          renameRow.appendChild(button('保存', 'primary small', commitRename))
+          renameRow.appendChild(button('取消', 'small', cancelRename))
+          head.appendChild(renameRow)
+        } else {
+          head.appendChild(elem('span', 'node-name', node.name))
+          head.appendChild(addStatusPill(!!node.online))
+        }
+        card.appendChild(head)
+
+        var idRow = elem('div', 'field-row node-id')
+        var idInput = elem('input', 'mono')
+        idInput.type = 'text'
+        idInput.readOnly = true
+        idInput.value = node.id
+        idInput.setAttribute('aria-label', '节点 ID')
+        idRow.appendChild(idInput)
+        idRow.appendChild(button('复制 ID', 'small', function () {
+          copyText(node.id, '节点 ID')
+        }))
+        card.appendChild(idRow)
+
+        var meta = elem('div', 'node-meta')
+        if (node.online) {
+          meta.appendChild(elem('span', '', '连接时间：' + formatConnectedAt(node.connected_at)))
+          meta.appendChild(elem('span', '', '延迟：' + formatLatency(node.latency_ms)))
+          meta.appendChild(elem('span', '', '并发：' + String(node.in_flight || 0) + ' / ' + String(node.max_concurrency || 0)))
+        } else {
+          meta.appendChild(elem('span', '', '等待本机 Magpie 连接'))
+        }
+        card.appendChild(meta)
+
+        var actions = elem('div', 'row node-actions')
+        actions.appendChild(button('复制绑定说明', 'small', function () {
+          copyText(bindingText(node), '绑定说明')
+        }))
+        if (!(state.editing && state.editing.id === node.id)) {
+          actions.appendChild(button('重命名', 'small', function () {
+            startRename(node)
+          }))
+          var rotateKey = 'rotate:' + node.id
+          var rotateConfirm = state.confirm === rotateKey
+          actions.appendChild(button(
+            rotateConfirm ? '确认轮换并踢下线' : '轮换令牌',
+            'small' + (rotateConfirm ? ' confirm' : ''),
+            function () { rotateNode(node) }
+          ))
+          var deleteKey = 'delete:' + node.id
+          var deleteConfirm = state.confirm === deleteKey
+          actions.appendChild(button(
+            deleteConfirm ? '再次点击确认删除' : '删除',
+            'small danger' + (deleteConfirm ? ' confirm' : ''),
+            function () { deleteNode(node) }
+          ))
+        }
+        if (state.busy) {
+          var buttons = actions.querySelectorAll('button')
+          for (var b = 0; b < buttons.length; b += 1) buttons[b].disabled = true
+        }
+        card.appendChild(actions)
+        host.appendChild(card)
+      })(state.nodes[i])
+    }
+  }
+
+  function refreshList(options) {
+    options = options || {}
+    if (state.refreshing) return state.refreshing.then(function () { return refreshList(options) })
+    state.refreshing = bridgeCall('list', {}).then(function (result) {
+      state.nodes = Array.isArray(result.nodes) ? result.nodes : []
+      state.origin = typeof result.origin === 'string' ? result.origin : ''
+      state.url_prefix = typeof result.url_prefix === 'string' ? result.url_prefix : ''
+      state.connect_path = typeof result.connect_path === 'string' && result.connect_path ? result.connect_path : '/plugins/local-gateway/connect'
+      state.connect_url = typeof result.connect_url === 'string' ? result.connect_url : ''
+      state.protocol = typeof result.protocol === 'string' && result.protocol ? result.protocol : 'sepia-session-v1'
+      updateNodeCount()
+      if (state.editing && !state.nodes.some(function (node) { return node.id === state.editing.id })) {
+        state.editing = null
+      }
+      if (state.token && !state.busy && !state.nodes.some(function (node) { return node.id === state.token.id })) {
+        hideToken()
+      }
+      updateConnectionView()
+      if (!state.editing) renderNodes()
+      updateControls()
+      var now = new Date()
+      byId('updatedAt').textContent = '更新于 ' + now.toLocaleTimeString('zh-CN', { hour12: false })
+      if (state.notice && state.notice.source === 'refresh') setNotice('')
+      else if (!state.notice) {
+        byId('notice').hidden = true
+      }
+    }).catch(function (error) {
+      if (state.notice && state.notice.source === 'refresh' && state.notice.text === '刷新状态失败：' + errorText(error)) return
+      setNotice('刷新状态失败：' + errorText(error), 'error', 'refresh')
+    }).finally(function () {
+      state.refreshing = false
+      updateControls()
+    })
+    return state.refreshing
+  }
+
+  function createNode() {
+    if (state.busy) return
+    var nameInput = byId('nodeName')
+    var name = nameInput.value.trim()
+    var id
+    try { id = randomNodeId() } catch (error) { setNotice(errorText(error), 'error'); return }
+    if (state.nodes.length >= 64) {
+      setNotice('节点数量已达上限（64 个）；请先删除不再使用的节点。', 'error')
+      return
+    }
+    if (!name) {
+      setNotice('请填写节点名称。', 'error')
+      nameInput.focus()
+      return
+    }
+    clearConfirm()
+    state.busy = true
+    updateControls()
+    renderNodes()
+    bridgeCall('create', { id: id, name: name }).then(function (result) {
+      if (!result.token) throw new Error('云端未返回节点令牌。')
+      var token = String(result.token)
+      nameInput.value = ''
+      showToken(token, { id: id, name: name })
+      return refreshList({ silent: true })
+    }).catch(function (error) {
+      setNotice('创建节点失败：' + errorText(error), 'error')
+    }).finally(function () {
+      state.busy = false
+      updateControls()
+      renderNodes()
+    })
+  }
+
+  byId('copyUrl').addEventListener('click', function () {
+    copyText(state.connect_url, '连接地址')
+  })
+  byId('createBtn').addEventListener('click', createNode)
+  byId('nodeName').addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      createNode()
+    }
+  })
+  byId('refreshBtn').addEventListener('click', function () {
+    refreshList({})
+  })
+  byId('hideToken').addEventListener('click', function () {
+    hideToken()
+    updateControls()
+  })
+  byId('copyToken').addEventListener('click', function () {
+    if (!state.token) return
+    copyText(state.token.token, '节点令牌')
+  })
+  byId('copyBinding').addEventListener('click', function () {
+    if (!state.token) return
+    copyText(bindingText(state.token), '绑定说明')
+  })
+
+  // Initialize.
+  updateConnectionView()
+  updateControls()
+  renderNodes()
+  refreshList({})
+  setInterval(function () {
+    if (document.visibilityState === 'hidden') return
+    if (state.busy || state.editing || state.refreshing || state.confirm) return
+    refreshList({ silent: true })
+  }, 3000)
+})()
+</script>
+</body>
+</html>

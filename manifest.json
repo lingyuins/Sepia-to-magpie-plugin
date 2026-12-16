@@ -1,0 +1,37 @@
+{
+  "id": "local-gateway",
+  "name": "Local Gateway",
+  "version": "0.1.0",
+  "host_api": 1,
+  "entry": "handle",
+  "description": "Connect a local Magpie gateway as a Sepia provider. Manage nodes and one-time node tokens, and route openai, openai-responses and anthropic requests through the host reverse session.",
+  "events": [
+    "http.rpc",
+    "provider.models",
+    "provider.fetch"
+  ],
+  "permissions": [
+    "kv",
+    "rpc:read",
+    "rpc:write",
+    "provider",
+    "session"
+  ],
+  "http_origins": [],
+  "priority": 100,
+  "timeout_ms": 2000,
+  "memory_mib": 16,
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "url_prefix": {
+        "type": "string",
+        "description": "可选：云端反向代理部署前缀，例如 /sepia。留空表示连接地址直接挂在域名根路径下。"
+      }
+    }
+  },
+  "ui": {
+    "entry": "index.html",
+    "title": "本地网关"
+  }
+}
